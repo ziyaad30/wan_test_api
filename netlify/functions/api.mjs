@@ -29,7 +29,7 @@ function authorized(request) {
   const expected = process.env.API_ACCESS_TOKEN;
   if (!expected) return { ok: false, status: 503, error: "API_ACCESS_TOKEN is not configured in Netlify." };
   const supplied = request.headers.get("authorization") || "";
-  const match = supplied.match(/^Bearer\\s+(.+)$/i);
+  const match = supplied.match(/^Bearer\s+(.+)$/i);
   if (!match) return { ok: false, status: 401, error: "Missing Authorization: Bearer <your-api-token> header." };
   const a = Buffer.from(match[1]);
   const b = Buffer.from(expected);
@@ -278,7 +278,7 @@ async function upload(body) {
 
 export default async (request) => {
   const method = request.method || "GET";
-  const route = new URL(request.url).pathname.replace(/\\/+$/, "").split("/").pop();
+  const route = new URL(request.url).pathname.replace(/\/+$/, "").split("/").pop();
 
   if (method === "OPTIONS") {
     return new Response(null, {
