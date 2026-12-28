@@ -19,15 +19,17 @@ const RATIOS = {
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "access-control-allow-origin": "*" };
 
 function response(statusCode, payload) {
-  return { statusCode, headers: JSON_HEADERS, body: JSON.stringify(payload) };
+  return new Response(JSON.stringify(payload), {
+    status: statusCode,
+    headers: JSON_HEADERS,
+  });
 }
 
-function authorized(event) {
+function authorized(request) {
   const expected = process.env.API_ACCESS_TOKEN;
   if (!expected) return { ok: false, status: 503, error: "API_ACCESS_TOKEN is not configured in Netlify." };
-  const headers = event.headers || {};
-  const supplied = headers.authorization || headers.Authorization || "";
-  const match = supplied.match(/^Bearer\s+(.+)$/i);
+  const supplied = request.headers.get("authorization") || "";
+  const match = supplied.match(/^Bearer\\s+(.+)$/i);
   if (!match) return { ok: false, status: 401, error: "Missing Authorization: Bearer <your-api-token> header." };
   const a = Buffer.from(match[1]);
   const b = Buffer.from(expected);
@@ -37,13 +39,6 @@ function authorized(event) {
   return { ok: true };
 }
 
-function decodeBody(event) {
-  if (!event.body) return {};
-  const raw = event.isBase64Encoded
-    ? Buffer.from(event.body, "base64").toString("utf8")
-    : event.body;
-  return JSON.parse(raw);
-}
 
 function newIdentity() {
   return {
@@ -281,28 +276,37 @@ async function upload(body) {
   return { image_url: imageUrl, state: makeState(identity, providerToken) };
 }
 
-export default async (event) => {
-  const method = event.httpMethod || "GET";
-  const route = (event.path || "").replace(/\/+$/, "").split("/").pop();
+export default async (request) => {
+  const method = request.method || "GET";
+  const route = new URL(request.url).pathname.replace(/\\/+$/, "").split("/").pop();
 
   if (method === "OPTIONS") {
-    return { statusCode: 204, headers: { ...JSON_HEADERS, "access-control-allow-origin": "*", "access-control-allow-headers": "Authorization, Content-Type", "access-control-allow-methods": "GET, POST, OPTIONS" }, body: "" };
+    return new Response(null, {
+      status: 204,
+      headers: {
+        ...JSON_HEADERS,
+        "access-control-allow-headers": "Authorization, Content-Type",
+        "access-control-allow-methods": "GET, POST, OPTIONS",
+      },
+    });
   }
 
-  const auth = authorized(event);
+  const auth = authorized(request);
   if (!auth.ok) return response(auth.status, { error: auth.error });
 
   try {
-    if (route === "health" && method === "GET") return response(200, { ok: true, service: "wan_test_api" });
+    if (route === "health" && method === "GET") {
+      return response(200, { ok: true, service: "wan_test_api" });
+    }
     if (method !== "POST") return response(405, { error: "Use POST for this endpoint." });
 
-    const body = decodeBody(event);
+    const body = await request.json();
     if (route === "generate") return response(200, await generate(body));
     if (route === "status") return response(200, await status(body));
     if (route === "upload") return response(200, await upload(body));
     return response(404, { error: "Unknown endpoint. Use /api/generate, /api/status, /api/upload, or GET /api/health." });
   } catch (error) {
-    const statusCode = error.status || (error instanceof SyntaxError ? 400 : 400);
+    const statusCode = error.status || 400;
     return response(statusCode, {
       error: error.message || "Request failed.",
       ...(error.provider ? { provider: error.provider } : {}),
