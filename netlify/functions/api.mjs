@@ -16,7 +16,7 @@ const RATIOS = {
   "2:3": [832, 1248],
   "3:2": [1248, 832],
 };
-const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
+const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "access-control-allow-origin": "*" };
 
 function response(statusCode, payload) {
   return { statusCode, headers: JSON_HEADERS, body: JSON.stringify(payload) };
