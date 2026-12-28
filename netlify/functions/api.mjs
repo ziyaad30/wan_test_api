@@ -30,7 +30,7 @@ function authorized(request) {
   const expected = process.env.API_ACCESS_TOKEN;
   if (!expected) return { ok: false, status: 503, error: "API_ACCESS_TOKEN is not configured in Netlify." };
   const supplied = request.headers.get("authorization") || "";
-  const match = supplied.match(/^Bearer\\s+(.+)$/i);
+  const match = supplied.match(/^Bearer\s+(.+)$/i);
   if (!match) return { ok: false, status: 401, error: "Missing Authorization: Bearer <your-api-token> header." };
   const a = Buffer.from(match[1]);
   const b = Buffer.from(expected);
@@ -125,11 +125,11 @@ function ratioFromSize(width, height) {
 function parseImageInput(input) {
   if (typeof input !== "string" || !input.trim()) throw new Error("image must be a URL, data URL, or base64 string.");
   if (input.startsWith("data:")) {
-    const match = input.match(/^data:(image\\/[a-zA-Z0-9.+-]+);base64,([\\s\\S]+)$/);
+    const match = input.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,([\s\S]+)$/);
     if (!match) throw new Error("Image data URL must be base64 encoded.");
     return { bytes: Buffer.from(match[2], "base64"), mime: match[1] };
   }
-  if (/^https?:\\/\\//i.test(input)) return { url: input };
+  if (/^https?:\/\//i.test(input)) return { url: input };
   return { bytes: Buffer.from(input, "base64"), mime: "image/jpeg" };
 }
 
@@ -140,7 +140,7 @@ function assertPublicImageUrl(value) {
   if (
     host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
     host === "127.0.0.1" || host === "::1" || host.startsWith("10.") ||
-    host.startsWith("192.168.") || /^172\\.(1[6-9]|2\\d|3[01])\\./.test(host) ||
+    host.startsWith("192.168.") || /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
     host === "169.254.169.254"
   ) throw new Error("Private and local image URLs are not allowed.");
   return u;
@@ -304,7 +304,7 @@ async function upload(body) {
 
 export default async (request) => {
   const method = request.method || "GET";
-  const route = new URL(request.url).pathname.replace(/\\/+$/, "").split("/").pop();
+  const route = new URL(request.url).pathname.replace(/\/+$/, "").split("/").pop();
 
   if (method === "OPTIONS") {
     return new Response(null, {
