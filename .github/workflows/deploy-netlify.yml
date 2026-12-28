@@ -29,6 +29,7 @@ jobs:
         run: node --check netlify/functions/api.mjs
 
       - name: Deploy site and functions to Netlify
-        run: npx --yes netlify-cli@latest deploy --build --prod --dir=. --site-name wan-test-api-ziyaad30 --auth "$NETLIFY_AUTH_TOKEN"
+        run: npx --yes netlify-cli@latest deploy --build --prod --dir=. --site-name wan-test-api-ziyaad30 --env "API_ACCESS_TOKEN=$API_ACCESS_TOKEN" --auth "$NETLIFY_AUTH_TOKEN"
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          API_ACCESS_TOKEN: ${{ secrets.API_ACCESS_TOKEN }}
