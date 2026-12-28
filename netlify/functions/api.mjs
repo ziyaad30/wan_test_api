@@ -4,6 +4,7 @@ const VERSION_CODE = "831";
 const VERSION_NAME = "8.3.1";
 const PLATFORM = "android";
 const HOSTS = {
+  config: "https://config.production.aiartgen.net",
   async: "https://async-task.production.aiartgen.net",
   upload: "https://upload.production.aiartgen.net",
 };
@@ -184,6 +185,26 @@ async function uploadImage(input, identity, providerToken) {
 async function generate(body) {
   const identity = readState(body.state);
   const providerToken = body.token || identity.token || null;
+
+  // Match the working AIArtGen client: guest identities are refreshed before
+  // each unauthenticated generation, then registered/validated by config.
+  if (!providerToken) {
+    identity.device_id = crypto.randomUUID();
+    identity.ad_id = crypto.randomUUID();
+    identity.android_id = crypto.randomBytes(8).toString("hex");
+  }
+
+  const configUrl = `${HOSTS.config}/api/v1/config?${new URLSearchParams({
+    ...Object.fromEntries(new URLSearchParams(queryFor(identity))),
+    client_diamonds: "0",
+  })}`;
+  const configRes = await fetch(configUrl, {
+    method: "GET",
+    headers: providerHeaders(identity, providerToken),
+  });
+  const config = await readProviderResponse(configRes);
+  const clientDiamonds = config?.account_info?.diamonds ?? 0;
+
   const prompt = body.prompt;
   if (typeof prompt !== "string" || !prompt.trim()) throw new Error("prompt is required.");
 
@@ -223,7 +244,7 @@ async function generate(body) {
     steps: 40,
     cfg_scale: 7,
     is4k: false,
-    client_diamonds: 0,
+    client_diamonds: clientDiamonds,
     ratio,
     style: "",
     video_width: width,
