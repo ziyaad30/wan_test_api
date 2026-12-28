@@ -28,8 +28,9 @@ jobs:
       - name: Check function syntax
         run: node --check netlify/functions/api.mjs
 
-      - name: Deploy site and functions to Netlify
-        run: npx --yes netlify-cli@latest deploy --build --prod --dir=. --site-name wan-test-api-ziyaad30 --env "API_ACCESS_TOKEN=$API_ACCESS_TOKEN" --auth "$NETLIFY_AUTH_TOKEN"
+      - name: Deploy site and functions to the existing Netlify site
+        run: npx --yes netlify-cli@latest deploy --build --prod --dir=. --site "$NETLIFY_SITE_ID" --env "API_ACCESS_TOKEN=$API_ACCESS_TOKEN" --auth "$NETLIFY_AUTH_TOKEN"
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: 6d131eae-3bf6-4f7f-87e9-c8a8e2373c66
           API_ACCESS_TOKEN: ${{ secrets.API_ACCESS_TOKEN }}
