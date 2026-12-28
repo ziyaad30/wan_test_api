@@ -186,13 +186,11 @@ async function generate(body) {
   const identity = readState(body.state);
   const providerToken = body.token || identity.token || null;
 
-  // Match the working AIArtGen client: guest identities are refreshed before
-  // each unauthenticated generation, then registered/validated by config.
-  if (!providerToken) {
-    identity.device_id = crypto.randomUUID();
-    identity.ad_id = crypto.randomUUID();
-    identity.android_id = crypto.randomBytes(8).toString("hex");
-  }
+  // Generate a fresh provider identity for EVERY new generation request,
+  // regardless of whether a prior state or provider token was supplied.
+  identity.device_id = crypto.randomUUID();
+  identity.ad_id = crypto.randomUUID();
+  identity.android_id = crypto.randomBytes(8).toString("hex");
 
   const configUrl = `${HOSTS.config}/api/v1/config?${new URLSearchParams({
     ...Object.fromEntries(new URLSearchParams(queryFor(identity))),
