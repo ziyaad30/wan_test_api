@@ -282,15 +282,15 @@ async function upload(body) {
 }
 
 export default async (event) => {
-  const auth = authorized(event);
-  if (!auth.ok) return response(auth.status, { error: auth.error });
-
   const method = event.httpMethod || "GET";
   const route = (event.path || "").replace(/\/+$/, "").split("/").pop();
 
   if (method === "OPTIONS") {
     return { statusCode: 204, headers: { ...JSON_HEADERS, "access-control-allow-origin": "*", "access-control-allow-headers": "Authorization, Content-Type", "access-control-allow-methods": "GET, POST, OPTIONS" }, body: "" };
   }
+
+  const auth = authorized(event);
+  if (!auth.ok) return response(auth.status, { error: auth.error });
 
   try {
     if (route === "health" && method === "GET") return response(200, { ok: true, service: "wan_test_api" });
