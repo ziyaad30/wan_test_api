@@ -222,15 +222,13 @@ async function generate(body) {
   const duration = Number(body.duration ?? 5);
   if (!Number.isFinite(duration) || duration <= 0) throw new Error("duration must be a positive number.");
 
-  // A public image URL is passed straight to the provider as prompt_image.
-  // Do not download/re-upload it: that upload endpoint was returning HTTP 413.
-  // Data URLs and raw base64 are still uploaded through the provider upload API.
+  // AIArtGen only accepts prompt_image URLs hosted in its own storage.
+  // Netlify receives a small public URL (for example, Catbox), downloads it,
+  // then uploads the image bytes to AIArtGen and uses AIArtGen's returned URL.
+  // This avoids sending large base64 image data in the incoming Netlify request.
   let imageUrl = null;
   if (body.image) {
-    const parsedImage = parseImageInput(body.image);
-    imageUrl = parsedImage.url
-      ? assertPublicImageUrl(parsedImage.url).toString()
-      : await uploadImage(body.image, identity, providerToken);
+    imageUrl = await uploadImage(body.image, identity, providerToken);
   }
 
   const payload = {
