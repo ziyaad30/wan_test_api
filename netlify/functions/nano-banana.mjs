@@ -151,9 +151,10 @@ export class NanoBananaAI {
     }
   }
 
-  async status({ task_id }) {
+  async status({ task_id, token: suppliedToken }) {
     const saved = await this.dec(task_id);
-    const { taskId, token, id, cookie, type } = saved;
+    const { taskId, token: savedToken, id, cookie, type } = saved;
+    const token = suppliedToken || savedToken;
 
     if (!token || !taskId) {
       throw new Error("Membutuhkan taskId dan token untuk memeriksa status.");
