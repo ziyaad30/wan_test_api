@@ -12,8 +12,7 @@ Primary source:
 https://github.com/AyGemuy/api-wudysoft/blob/master/src/pages/api/ai/nano-banana/v1.js
 
 Related upstream imports:
-- `axios`
-- `form-data`
+- Node.js built-in `fetch`, `FormData`, `Blob`, and `crypto` (no third-party runtime dependencies).
 - Node `crypto`
 - `src/lib/encoder.js`
 - `src/lib/spoof-head.js`
@@ -27,7 +26,7 @@ The request endpoints used by the upstream class are:
 ## Netlify implementation
 
 - `netlify/functions/api.mjs`: bearer authentication and API routing.
-- `netlify/functions/nano-banana.mjs`: NanoBananaAI request class.
+- `netlify/functions/nano-banana.mjs`: NanoBananaAI request class, implemented with Node.js built-in web APIs so Netlify does not need to bundle external HTTP/form-data packages.
 - `netlify/functions/lib/spoof-head.mjs`: upstream-style spoof headers.
 - `netlify/functions/lib/encoder.mjs`: stateless encrypted task-state encoder.
 
@@ -61,7 +60,7 @@ All routes except OPTIONS require `Authorization: Bearer <API_ACCESS_TOKEN>`.
 - Cookie request headers contain only cookie name/value pairs, not Set-Cookie attributes.
 - Generation checks that the upstream response contains a task ID. An upstream response such as `{ "code": -1, "message": "no auth: please login" }` must not be reported as a successful task submission.
 - Image URLs are downloaded by the Netlify function and uploaded to the upstream image-to-image endpoint as multipart form data.
-- Node.js 20 or later is required.
+- Node.js 20 or later is required. The function uses built-in `fetch`, `FormData`, and `Blob`; do not re-add axios or form-data unless a dependency lockfile and Netlify install are verified.
 
 ## Existing project conventions
 
