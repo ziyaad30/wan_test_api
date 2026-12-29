@@ -43,13 +43,15 @@ export default async (request) => {
   if (!auth.ok) return json(auth.status, { error: auth.error });
 
   const pathname = new URL(request.url).pathname.replace(/\/+$/, "");
-  if (pathname === "/api/health" && request.method === "GET") {
+  if (pathname.endsWith("/api/health") || pathname === "/api/health") {
+    if (request.method !== "GET") return json(405, { error: "Use GET for health." });
     return json(200, { ok: true, service: "nano-banana-api" });
   }
 
   const parts = pathname.split("/").filter(Boolean);
-  const action = parts.at(-1);
-  if (parts.length !== 3 || parts[0] !== "api" || parts[1] !== "nano-banana") {
+  const nanoIndex = parts.lastIndexOf("nano-banana");
+  const action = nanoIndex >= 0 ? parts[nanoIndex + 1] : null;
+  if (action == null || nanoIndex !== parts.length - 2) {
     return json(404, { error: "Unknown endpoint. Use /api/nano-banana/txt2img, /img2img, or /status." });
   }
   if (request.method !== "POST") {
@@ -65,8 +67,7 @@ export default async (request) => {
       if (typeof body.prompt !== "string" || !body.prompt.trim()) {
         return json(400, { error: "prompt is required." });
       }
-      const task_id = await api.txt2img(body);
-      return json(200, { task_id });
+      return json(200, { task_id: await api.txt2img(body) });
     }
 
     if (action === "img2img") {
@@ -76,8 +77,7 @@ export default async (request) => {
       if (typeof body.imageUrl !== "string" || !body.imageUrl.trim()) {
         return json(400, { error: "imageUrl is required." });
       }
-      const task_id = await api.img2img(body);
-      return json(200, { task_id });
+      return json(200, { task_id: await api.img2img(body) });
     }
 
     if (action === "status") {
