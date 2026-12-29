@@ -1,14 +1,10 @@
 {
   "name": "nano-banana-netlify-api",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
   "engines": { "node": ">=20" },
   "scripts": {
     "check": "node --check netlify/functions/api.mjs && node --check netlify/functions/nano-banana.mjs && node --check netlify/functions/lib/encoder.mjs && node --check netlify/functions/lib/spoof-head.mjs"
-  },
-  "dependencies": {
-    "axios": "^1.7.9",
-    "form-data": "^4.0.7"
   }
 }
