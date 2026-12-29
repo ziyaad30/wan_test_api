@@ -67,7 +67,7 @@ export default async (request) => {
       if (typeof body.prompt !== "string" || !body.prompt.trim()) {
         return json(400, { error: "prompt is required." });
       }
-      return json(200, { task_id: await api.txt2img(body) });
+      return json(200, await api.txt2img(body));
     }
 
     if (action === "img2img") {
@@ -77,7 +77,7 @@ export default async (request) => {
       if (typeof body.imageUrl !== "string" || !body.imageUrl.trim()) {
         return json(400, { error: "imageUrl is required." });
       }
-      return json(200, { task_id: await api.img2img(body) });
+      return json(200, await api.img2img(body));
     }
 
     if (action === "status") {
