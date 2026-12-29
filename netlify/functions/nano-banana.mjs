@@ -1,10 +1,9 @@
-import axios from "axios";
-import FormData from "form-data";
 import crypto from "node:crypto";
 import { enc, dec } from "./lib/encoder.mjs";
 import SpoofHead from "./lib/spoof-head.mjs";
 
 const BASE_URL = "https://nanobananaai.org";
+const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 
 export class NanoBananaAI {
   constructor(config = {}) {
@@ -13,24 +12,42 @@ export class NanoBananaAI {
     this.cookies = null;
     this.fingerprintId = crypto.randomBytes(16).toString("hex");
     this.spoofHeaders = SpoofHead();
-    this.api = axios.create({
-      baseURL: this.baseURL,
-      headers: {
-        accept: "*/*",
-        "accept-language": "id-ID",
-        origin: this.baseURL,
-        referer: `${this.baseURL}/`,
-        "sec-ch-ua": '"Chromium";v="127", "Not)A;Brand";v="99", "Microsoft Edge Simulate";v="127", "Lemur";v="127"',
-        "sec-ch-ua-mobile": "?1",
-        "sec-ch-ua-platform": '"Android"',
-        "sec-fetch-dest": "empty",
-        "sec-fetch-mode": "cors",
-        "sec-fetch-site": "same-origin",
-        "user-agent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Mobile Safari/537.36",
-        ...(config.headers || {}),
-        ...this.spoofHeaders,
-      },
+    this.headers = {
+      accept: "*/*",
+      "accept-language": "id-ID",
+      origin: this.baseURL,
+      referer: `${this.baseURL}/`,
+      "sec-ch-ua": '"Chromium";v="127", "Not)A;Brand";v="99", "Microsoft Edge Simulate";v="127", "Lemur";v="127"',
+      "sec-ch-ua-mobile": "?1",
+      "sec-ch-ua-platform": '"Android"',
+      "sec-fetch-dest": "empty",
+      "sec-fetch-mode": "cors",
+      "sec-fetch-site": "same-origin",
+      "user-agent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Mobile Safari/537.36",
+      ...(config.headers || {}),
+      ...this.spoofHeaders,
+    };
+  }
+
+  async _request(path, options = {}) {
+    const headers = { ...this.headers, ...(options.headers || {}) };
+    if (this.cookies) headers.cookie = this.cookies;
+    const response = await fetch(new URL(path, this.baseURL), {
+      method: options.method || "GET",
+      headers,
+      body: options.body,
+      redirect: "manual",
+      signal: AbortSignal.timeout(120000),
     });
+    const text = await response.text();
+    let data;
+    try { data = text ? JSON.parse(text) : null; }
+    catch { data = text; }
+    if (!response.ok) {
+      const detail = data?.message || data?.msg || (typeof data === "string" ? data : response.statusText);
+      throw new Error(`Provider HTTP ${response.status}: ${detail}`);
+    }
+    return { data, headers: response.headers };
   }
 
   async enc(data) {
@@ -46,12 +63,12 @@ export class NanoBananaAI {
   async _ensureAuth() {
     if (this.csrfToken && this.cookies) return;
     try {
-      const response = await this.api.get("/api/auth/csrf", {
+      const response = await this._request("/api/auth/csrf", {
         headers: { "content-type": "application/json" },
       });
       this.csrfToken = response.data?.csrfToken;
-      const setCookies = response.headers?.["set-cookie"];
-      if (!this.csrfToken || !Array.isArray(setCookies) || setCookies.length === 0) {
+      const setCookies = response.headers.getSetCookie?.() || [];
+      if (!this.csrfToken || !setCookies.length) {
         throw new Error("CSRF response did not contain a token and session cookies.");
       }
       this.cookies = setCookies
@@ -59,10 +76,8 @@ export class NanoBananaAI {
         .filter(Boolean)
         .join("; ");
       if (!this.cookies) throw new Error("CSRF response contained no usable cookies.");
-      this.api.defaults.headers.common.cookie = this.cookies;
     } catch (error) {
-      const message = error.response?.data?.message || error.message;
-      throw new Error(`Initial authentication failed: ${message}`);
+      throw new Error(`Initial authentication failed: ${error.message}`);
     }
   }
 
@@ -96,22 +111,21 @@ export class NanoBananaAI {
       imageCount: rest.imageCount || 1,
       fingerprintId: this.fingerprintId,
     };
-    const response = await this.api.post("/api/gen-text-to-image", payload, {
+    const response = await this._request("/api/gen-text-to-image", {
+      method: "POST",
       headers: {
         "content-type": "application/json",
         "x-fingerprint-id": this.fingerprintId,
       },
+      body: JSON.stringify(payload),
     });
     return this._makeTaskToken(this._assertTaskResponse(response, "txt2img"), "txt2img");
   }
 
   async _getImageData(imageUrl) {
     let url;
-    try {
-      url = new URL(imageUrl);
-    } catch {
-      throw new Error("imageUrl must be a valid HTTP or HTTPS URL.");
-    }
+    try { url = new URL(imageUrl); }
+    catch { throw new Error("imageUrl must be a valid HTTP or HTTPS URL."); }
     if (!["http:", "https:"].includes(url.protocol)) {
       throw new Error("imageUrl must use HTTP or HTTPS.");
     }
@@ -124,45 +138,45 @@ export class NanoBananaAI {
     ) {
       throw new Error("Private and local image URLs are not allowed.");
     }
-    const response = await axios.get(url.href, {
-      responseType: "arraybuffer",
-      maxRedirects: 0,
-      maxContentLength: 15 * 1024 * 1024,
+    const response = await fetch(url, {
+      redirect: "error",
+      signal: AbortSignal.timeout(30000),
       headers: {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/127.0.0.0 Safari/537.36",
-        Accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
-        Referer: url.origin,
+        "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/127.0.0.0 Safari/537.36",
+        accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+        referer: url.origin,
       },
     });
-    const mime = String(response.headers["content-type"] || "").split(";")[0].trim();
+    if (!response.ok) throw new Error(`Image download failed with HTTP ${response.status}.`);
+    const mime = (response.headers.get("content-type") || "").split(";")[0].trim();
     if (!mime.startsWith("image/")) throw new Error("imageUrl did not return an image.");
-    const buffer = Buffer.from(response.data);
+    const declaredSize = Number(response.headers.get("content-length") || 0);
+    if (declaredSize > MAX_IMAGE_BYTES) throw new Error("Image exceeds the 15 MB limit.");
+    const buffer = Buffer.from(await response.arrayBuffer());
     if (!buffer.length) throw new Error("Downloaded image is empty.");
-    if (buffer.length > 15 * 1024 * 1024) throw new Error("Image exceeds the 15 MB limit.");
+    if (buffer.length > MAX_IMAGE_BYTES) throw new Error("Image exceeds the 15 MB limit.");
     const filename = decodeURIComponent(url.pathname.split("/").pop() || "image.jpg")
       .replace(/[^a-zA-Z0-9._-]/g, "_");
-    return { buffer, filename };
+    return { buffer, filename, mime };
   }
 
   async img2img({ prompt, imageUrl, ...rest }) {
     if (typeof prompt !== "string" || !prompt.trim()) throw new Error("prompt is required.");
     if (typeof imageUrl !== "string" || !imageUrl.trim()) throw new Error("imageUrl is required.");
     await this._ensureAuth();
-    const { buffer, filename } = await this._getImageData(imageUrl);
+    const { buffer, filename, mime } = await this._getImageData(imageUrl);
     const formData = new FormData();
-    formData.append("image", buffer, filename);
+    formData.append("image", new Blob([buffer], { type: mime }), filename);
     formData.append("prompt", prompt);
     formData.append("type", rest.type || "Anime to Real");
     formData.append("aspectRatio", rest.aspectRatio || "2:3");
     formData.append("fingerprintId", this.fingerprintId);
     formData.append("imageCount", String(rest.imageCount || 1));
 
-    const response = await this.api.post("/api/gen-ghibli-image-4o", formData, {
-      headers: {
-        ...formData.getHeaders(),
-        "x-fingerprint-id": this.fingerprintId,
-      },
-      maxBodyLength: Infinity,
+    const response = await this._request("/api/gen-ghibli-image-4o", {
+      method: "POST",
+      headers: { "x-fingerprint-id": this.fingerprintId },
+      body: formData,
     });
     return this._makeTaskToken(this._assertTaskResponse(response, "img2img"), "img2img");
   }
@@ -178,18 +192,15 @@ export class NanoBananaAI {
     this.cookies = cookie;
     if (spoofHeaders && typeof spoofHeaders === "object") {
       this.spoofHeaders = spoofHeaders;
-      for (const [key, value] of Object.entries(spoofHeaders)) {
-        this.api.defaults.headers.common[key] = value;
-      }
+      Object.assign(this.headers, spoofHeaders);
     }
-    this.api.defaults.headers.common.cookie = cookie;
     await this._ensureAuth();
 
     const endpoint = type === "txt2img"
       ? "/api/gen-text-to-image"
       : "/api/gen-ghibli-image-4o";
     const params = new URLSearchParams({ taskId, fingerprintId: id });
-    const response = await this.api.get(`${endpoint}?${params.toString()}`);
+    const response = await this._request(`${endpoint}?${params.toString()}`);
     return response.data;
   }
 }
