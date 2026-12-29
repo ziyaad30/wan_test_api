@@ -89,16 +89,17 @@ export class NanoBananaAI {
   }
 
   async _saveTask(response, type) {
-    // Keep upstream behavior: do not reject a generation response merely
-    // because taskId is absent. The original returns a task token, and its
-    // status endpoint then reports the missing taskId/token error.
-    return this.enc({
+    // Keep the original encrypted task state unchanged.
+    const task_id = await this.enc({
       taskId: response?.data?.data?.taskId,
       token: this.csrfToken,
       id: this.fingerprintId,
       cookie: this.cookies,
       type,
     });
+
+    // Expose the same CSRF token separately without changing auth/request flow.
+    return { task_id, token: this.csrfToken };
   }
 
   async txt2img({ prompt, ...rest }) {
