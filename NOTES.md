@@ -57,7 +57,7 @@ All routes except OPTIONS require `Authorization: Bearer <API_ACCESS_TOKEN>`.
 
 - A fresh fingerprint ID is generated for each NanoBananaAI instance/generation.
 - CSRF token, cookie pairs, fingerprint ID, and spoofed IP headers are retained in the encrypted task state so status polling reuses the same session identity.
-- CSRF cookies are forwarded exactly as in upstream `v1.js` using `receivedCookies.join("; ")`; do not normalize or strip Set-Cookie attributes because the upstream implementation does not.
+- CSRF response cookies are converted into a valid request `Cookie` header by retaining only each cookie's first `name=value` pair. Never forward `Path`, `HttpOnly`, `SameSite`, `Expires`, or other `Set-Cookie` attributes in the request header. This is a deliberate HTTP-correctness fix to the upstream's raw `join()` behaviour.
 - Generation extracts the upstream task ID from `data.data.taskId` (the upstream v1.js format), with top-level and snake_case fallbacks. It rejects responses without a non-empty task ID and reports only response key names plus the provider message; it never encrypts an empty task ID.
 - Image URLs are downloaded by the Netlify function and uploaded to the upstream image-to-image endpoint as multipart form data.
 - Node.js 20 or later is required. The function uses built-in `fetch`, `FormData`, and `Blob`; do not re-add axios or form-data unless a dependency lockfile and Netlify install are verified.
