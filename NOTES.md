@@ -1,0 +1,77 @@
+# Project Notes
+
+## Current project
+
+Repository: https://github.com/ziyaad30/wan_test_api
+
+This repository is now a Nano Banana V1 Netlify API. The old WAN provider API is no longer used.
+
+## Upstream implementation
+
+Primary source:
+https://github.com/AyGemuy/api-wudysoft/blob/master/src/pages/api/ai/nano-banana/v1.js
+
+Related upstream imports:
+- `axios`
+- `form-data`
+- Node `crypto`
+- `src/lib/encoder.js`
+- `src/lib/spoof-head.js`
+
+The request endpoints used by the upstream class are:
+- `GET https://nanobananaai.org/api/auth/csrf`
+- `POST https://nanobananaai.org/api/gen-text-to-image`
+- `POST https://nanobananaai.org/api/gen-ghibli-image-4o`
+- Status is checked with GET against the matching generation endpoint using `taskId` and `fingerprintId`.
+
+## Netlify implementation
+
+- `netlify/functions/api.mjs`: bearer authentication and API routing.
+- `netlify/functions/nano-banana.mjs`: NanoBananaAI request class.
+- `netlify/functions/lib/spoof-head.mjs`: upstream-style spoof headers.
+- `netlify/functions/lib/encoder.mjs`: stateless encrypted task-state encoder.
+
+The upstream encoder uses a database-backed UUID-to-ciphertext map. That dependency was intentionally replaced because Netlify functions are stateless and status checks may run in a different invocation/instance. The replacement encrypts the complete task/session state with AES-256-GCM and returns it as the opaque `task_id`. Do not revert to the upstream map unless persistent shared storage is added.
+
+## Environment variables
+
+Required:
+- `API_ACCESS_TOKEN`: private bearer token for this Netlify API.
+
+Recommended:
+- `NANO_BANANA_STATE_SECRET`: stable long random secret used to encrypt task state. If not set, `API_ACCESS_TOKEN` is used. Keep this value unchanged while tasks are being polled.
+
+Never commit actual secrets.
+
+## API routes
+
+Base: `/api/nano-banana`
+
+- `POST /txt2img` with `prompt`, optional `aspectRatio`, `imageCount`.
+- `POST /img2img` with `prompt`, `imageUrl`, optional `type`, `aspectRatio`, `imageCount`.
+- `POST /status` with `task_id` returned by either generation route.
+- `GET /api/health` health check.
+
+All routes except OPTIONS require `Authorization: Bearer <API_ACCESS_TOKEN>`.
+
+## Behaviour and implementation details
+
+- A fresh fingerprint ID is generated for each NanoBananaAI instance/generation.
+- CSRF token and cookie pairs are retained in the encrypted task state.
+- Cookie request headers contain only cookie name/value pairs, not Set-Cookie attributes.
+- Generation checks that the upstream response contains a task ID. An upstream response such as `{ "code": -1, "message": "no auth: please login" }` must not be reported as a successful task submission.
+- Image URLs are downloaded by the Netlify function and uploaded to the upstream image-to-image endpoint as multipart form data.
+- Node.js 20 or later is required.
+
+## Existing project conventions
+
+- Netlify functions directory: `netlify/functions`.
+- `netlify.toml` routes `/api/*` to the single `api` function.
+- Project uses ES modules (`"type": "module"`).
+- Run `npm run check` to syntax-check all function modules.
+
+## Future work
+
+- Test health, txt2img, img2img, and status against the deployed Netlify site.
+- If upstream authentication starts returning `no auth: please login`, inspect CSRF Set-Cookie names/values and the outgoing Cookie header without logging raw cookie values or CSRF tokens.
+- Preserve this file when changing the API so future sessions can continue from the actual repository state.
