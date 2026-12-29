@@ -84,7 +84,7 @@ export default async (request) => {
       if (typeof body.task_id !== "string" || !body.task_id.trim()) {
         return json(400, { error: "task_id is required." });
       }
-      return json(200, await api.status({ task_id: body.task_id }));
+      return json(200, await api.status({ task_id: body.task_id, token: body.token }));
     }
 
     return json(404, { error: "Unknown action. Use txt2img, img2img, or status." });
