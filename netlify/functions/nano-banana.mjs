@@ -36,7 +36,7 @@ export class NanoBananaAI {
       method: options.method || "GET",
       headers,
       body: options.body,
-      redirect: "manual",
+      redirect: "follow",
       signal: AbortSignal.timeout(120000),
     });
     const text = await response.text();
@@ -61,21 +61,20 @@ export class NanoBananaAI {
   }
 
   async _ensureAuth() {
-    if (this.csrfToken && this.cookies) return;
+    if (this.csrfToken) return;
     try {
       const response = await this._request("/api/auth/csrf", {
         headers: { "content-type": "application/json" },
       });
       this.csrfToken = response.data?.csrfToken;
-      const setCookies = response.headers.getSetCookie?.() || [];
-      if (!this.csrfToken || !setCookies.length) {
+      const receivedCookies = response.headers.getSetCookie?.() || [];
+      if (!this.csrfToken || !receivedCookies.length) {
         throw new Error("CSRF response did not contain a token and session cookies.");
       }
-      this.cookies = setCookies
-        .map((cookie) => cookie.split(";", 1)[0].trim())
-        .filter(Boolean)
-        .join("; ");
-      if (!this.cookies) throw new Error("CSRF response contained no usable cookies.");
+
+      // Match upstream v1.js exactly: it joins the complete Set-Cookie
+      // header strings and sends that value as the Cookie request header.
+      this.cookies = receivedCookies.join("; ");
     } catch (error) {
       throw new Error(`Initial authentication failed: ${error.message}`);
     }
