@@ -79,8 +79,17 @@ export class NanoBananaAI {
         throw new Error("Respons CSRF tidak valid.");
       }
 
-      // Match the upstream v1.js cookie handling exactly.
-      this.cookies = receivedCookies.join("; ");
+      // A Cookie request header must contain only name=value pairs.
+      // Set-Cookie attributes (Path, HttpOnly, SameSite, etc.) are response-only.
+      this.cookies = receivedCookies
+        .map((cookie) => cookie.split(";", 1)[0].trim())
+        .filter(Boolean)
+        .join("; ");
+
+      if (!this.cookies) {
+        throw new Error("Respons CSRF tidak berisi cookie yang valid.");
+      }
+
       this.api.defaults.headers.common["cookie"] = this.cookies;
     } catch (error) {
       const message = error.response?.data?.message || error.message;
