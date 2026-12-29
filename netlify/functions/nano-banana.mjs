@@ -89,16 +89,39 @@ export class NanoBananaAI {
   }
 
   async _saveTask(response, type) {
-    // Keep the original encrypted task state unchanged.
+    // The upstream normally returns data.data.taskId. Accept the common
+    // top-level and snake_case variants too, but never encrypt an empty ID.
+    const providerData = response?.data;
+    const taskId =
+      providerData?.data?.taskId ??
+      providerData?.data?.task_id ??
+      providerData?.taskId ??
+      providerData?.task_id;
+
+    if (typeof taskId !== "string" || !taskId.trim()) {
+      const detail =
+        providerData?.message ||
+        providerData?.error ||
+        "The provider response did not contain a task ID.";
+      const shape = {
+        topLevelKeys: providerData && typeof providerData === "object"
+          ? Object.keys(providerData)
+          : [],
+        dataKeys: providerData?.data && typeof providerData.data === "object"
+          ? Object.keys(providerData.data)
+          : [],
+      };
+      throw new Error(`Nano Banana did not return a task ID: ${detail} (response shape: ${JSON.stringify(shape)})`);
+    }
+
     const task_id = await this.enc({
-      taskId: response?.data?.data?.taskId,
+      taskId,
       token: this.csrfToken,
       id: this.fingerprintId,
       cookie: this.cookies,
       type,
     });
 
-    // Expose the same CSRF token separately without changing auth/request flow.
     return { task_id, token: this.csrfToken };
   }
 
