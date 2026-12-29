@@ -1,132 +1,111 @@
-# WAN Test API (Netlify)
+# Nano Banana API (Netlify)
 
-A Netlify serverless wrapper around the existing AIArtGen WAN provider calls in `wan_api.py`.
-The original Python client remains in the repository; the Netlify API is implemented as a Node.js function.
+Netlify serverless API wrapper for the Nano Banana V1 endpoints at `nanobananaai.org`.
 
 ## Deploy
 
-1. Import this GitHub repository into Netlify.
-2. Use the repository root as the base directory. Netlify reads `netlify.toml` and deploys `netlify/functions/api.mjs`.
-3. In **Site configuration → Environment variables**, add:
-   - Name: `API_ACCESS_TOKEN`
-   - Value: your private API token (generate your own; do not commit it to Git).
-4. Trigger a deploy/redeploy after adding the variable.
+1. Deploy this repository to Netlify using the repository root.
+2. Set these environment variables in Netlify:
 
-The function intentionally does not contain a default token. Requests return HTTP 503 until `API_ACCESS_TOKEN` is configured.
+   - `API_ACCESS_TOKEN`: private bearer token required by this wrapper.
+   - `NANO_BANANA_STATE_SECRET`: a long random secret used to encrypt task state. Keep it stable between deployments. If omitted, `API_ACCESS_TOKEN` is used.
+
+3. Redeploy after setting the variables.
+
+Do not commit real secrets to Git.
 
 ## Authentication
 
-Every API request must include:
+All API calls require:
 
 ```http
 Authorization: Bearer YOUR_API_ACCESS_TOKEN
 Content-Type: application/json
 ```
 
-The custom API token is separate from the upstream AIArtGen bearer token. If the provider requires a bearer token, pass it as `token` in the JSON body or preserve it in the returned `state`.
-
 ## Endpoints
 
-Base URL: `https://YOUR-SITE.netlify.app/api`
+Base URL: `https://YOUR-SITE.netlify.app/api/nano-banana`
 
 ### Health
 
 `GET /api/health`
 
-### Generate video
+### Text-to-image
 
-`POST /api/generate`
-
-Text-to-video example:
+`POST /api/nano-banana/txt2img`
 
 ```json
 {
-  "prompt": "A cinematic aerial shot over a misty mountain forest at sunrise.",
-  "ratio": "16:9",
-  "duration": 5
+  "prompt": "A cinematic photograph of a small cabin beside a lake at sunrise.",
+  "aspectRatio": "1:1",
+  "imageCount": 1
 }
 ```
 
-Image-to-video example:
+### Image-to-image
+
+`POST /api/nano-banana/img2img`
 
 ```json
 {
-  "prompt": "The person slowly turns toward the camera.",
-  "image": "https://example.com/input.jpg",
-  "ratio": "16:9",
-  "duration": 5
+  "prompt": "Turn this illustration into a realistic photograph.",
+  "imageUrl": "https://example.com/image.jpg",
+  "type": "Anime to Real",
+  "aspectRatio": "2:3",
+  "imageCount": 1
 }
 ```
 
-`image` also accepts a base64 string or a base64 data URL. Remote image downloads are limited to 15 MB and redirects are not followed.
+### Status
 
-Optional generation fields: `state`, `token` (upstream provider token), `negative_prompt`, `seed`, `width`, and `height`. When width and height are supplied, their closest supported ratio is selected.
-
-A successful submission returns `task_id`, `state`, and the raw provider response. The provider handles its own queue; this API does not impose a generation/polling timeout.
-
-### Check task status
-
-`POST /api/status`
+`POST /api/nano-banana/status`
 
 ```json
 {
-  "task_id": "TASK_ID_FROM_GENERATE",
-  "state": "STATE_FROM_GENERATE"
+  "task_id": "TASK_ID_RETURNED_BY_GENERATION"
 }
 ```
 
-The API returns the provider task object, updated `state`, and raw response. Keep passing the latest returned `state` on subsequent calls.
+The returned `task_id` is an encrypted, self-contained state token. Pass it back unchanged when checking status. It contains the upstream task ID, CSRF token, fingerprint ID, and session cookies.
 
-### Upload image separately (optional)
-
-`POST /api/upload`
-
-```json
-{
-  "image": "https://example.com/input.jpg"
-}
-```
-
-Returns `image_url` and `state`.
+All three actions return JSON. Generation returns `task_id`; status returns the upstream status response.
 
 ## Python example
 
 ```python
-import os
 import requests
 
-BASE_URL = "https://YOUR-SITE.netlify.app/api"
+BASE_URL = "https://YOUR-SITE.netlify.app/api/nano-banana"
 HEADERS = {
-    "Authorization": f"Bearer {os.environ['WAN_API_ACCESS_TOKEN']}",
+    "Authorization": "Bearer YOUR_API_ACCESS_TOKEN",
     "Content-Type": "application/json",
 }
 
 created = requests.post(
-    f"{BASE_URL}/generate",
+    f"{BASE_URL}/txt2img",
     headers=HEADERS,
     json={
-        "prompt": "A cinematic aerial shot over a misty mountain forest.",
-        "ratio": "16:9",
-        "duration": 5,
+        "prompt": "A cinematic photograph of a small cabin beside a lake at sunrise.",
+        "aspectRatio": "1:1",
+        "imageCount": 1,
     },
 )
 created.raise_for_status()
-result = created.json()
+task_id = created.json()["task_id"]
 
 status = requests.post(
     f"{BASE_URL}/status",
     headers=HEADERS,
-    json={"task_id": result["task_id"], "state": result["state"]},
+    json={"task_id": task_id},
 )
 status.raise_for_status()
 print(status.json())
 ```
 
-Set `WAN_API_ACCESS_TOKEN` in the local environment to the same value configured as Netlify's `API_ACCESS_TOKEN`.
+## Notes
 
-## Security notes
-
-- Never commit the personal API token, provider bearer token, or a real `.env` file.
-- The custom token is checked on every API route (including health).
-- Provider state is base64-encoded for compatibility with the existing client; base64 is not encryption. Treat returned state as sensitive because it can contain the upstream provider token.
-- Rotate the Netlify environment variable and redeploy if the custom API token is exposed.
+- Each generation creates a fresh fingerprint ID.
+- CSRF cookies are retained in the encrypted task token for status requests.
+- The encoder is stateless and uses AES-256-GCM, rather than the original repository's database-backed UUID map. This is necessary because separate Netlify function invocations cannot rely on an in-memory or local database map.
+- The original upstream response is checked for a real task ID. An application-level authentication error is returned as an error instead of being treated as a successful generation.
