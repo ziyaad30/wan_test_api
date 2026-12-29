@@ -48,7 +48,7 @@ Base: `/api/nano-banana`
 
 - `POST /txt2img` with `prompt`, optional `aspectRatio`, `imageCount`.
 - `POST /img2img` with `prompt`, `imageUrl`, optional `type`, `aspectRatio`, `imageCount`.
-- `POST /status` with `task_id` returned by either generation route.
+- `POST /status` with `task_id` returned by either generation route. The optional `token` field is accepted; the encrypted task state's original CSRF token remains the default so its cookie/session pair stays consistent.
 - `GET /api/health` health check.
 
 All routes except OPTIONS require `Authorization: Bearer <API_ACCESS_TOKEN>`.
@@ -58,7 +58,7 @@ All routes except OPTIONS require `Authorization: Bearer <API_ACCESS_TOKEN>`.
 - A fresh fingerprint ID is generated for each NanoBananaAI instance/generation.
 - CSRF token, cookie pairs, fingerprint ID, and spoofed IP headers are retained in the encrypted task state so status polling reuses the same session identity.
 - Cookie request headers contain only cookie name/value pairs, not Set-Cookie attributes.
-- Generation checks that the upstream response contains a task ID. An upstream response such as `{ "code": -1, "message": "no auth: please login" }` must not be reported as a successful task submission.
+- Generation extracts the upstream task ID from `data.data.taskId` (the upstream v1.js format), with top-level and snake_case fallbacks. It rejects responses without a non-empty task ID and reports only response key names plus the provider message; it never encrypts an empty task ID.
 - Image URLs are downloaded by the Netlify function and uploaded to the upstream image-to-image endpoint as multipart form data.
 - Node.js 20 or later is required. The function uses built-in `fetch`, `FormData`, and `Blob`; do not re-add axios or form-data unless a dependency lockfile and Netlify install are verified.
 
